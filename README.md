@@ -1,6 +1,14 @@
 # 쎈Player
 
-Windows 수업용 영상 플레이어. 로컬 재생에는 광고가 없습니다. MOV를 재생하면서 영상 위에 쓰고, 영상과 필기를 PNG·MP4로 저장합니다. 쎈Lite·쎈Pick의 초록색과 따뜻한 중립색 디자인을 이어갑니다.
+쎈Player는 수업과 교직원 연수에서 영상을 활용하는 교사를 위한 Windows용 영상 플레이어입니다. PC에 저장한 MOV 등의 영상은 광고 없이 재생할 수 있습니다. 영상이 재생되는 동안에도 화면 위에 판서하고, 필기한 장면은 PNG로, 설명 과정은 MP4로 저장할 수 있습니다.
+
+## 만든 과정과 AI 활용
+
+Python과 PySide6로 재생 화면과 판서 도구를 만들고, 영상 재생에는 Qt의 FFmpeg 백엔드를 사용했습니다. 쎈Lite·쎈Pick과 같은 초록색과 따뜻한 중립색을 화면에 적용했습니다.
+
+AI 도구인 OpenAI Codex로 예제 영상을 만들고, 재생 중 판서가 끊기지 않는지와 구간 반복·캡처·수업 녹화가 제대로 작동하는지 확인했습니다. [기능과 이메일 인증 안내 영상](https://github.com/HooniKims/ssen-player/releases/download/v1.3.0/SsenPlayer-Guide.mp4)의 내레이션은 ElevenLabs로 제작했습니다.
+
+## 설치 방법
 
 현재 버전: **1.3.0**. Windows x64, Python 3.12 / PySide6 6.10.2 / Qt FFmpeg backend. 사용자 PC에는 Python이나 별도 코덱 팩을 설치할 필요가 없습니다.
 
