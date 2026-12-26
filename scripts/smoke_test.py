@@ -9,18 +9,19 @@ sys.path.insert(0, str(ROOT))
 os.environ['QT_MEDIA_BACKEND'] = 'ffmpeg'
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import QSettings, QPoint, QPointF, Qt
-from PySide6.QtGui import QFontDatabase, QImage
+from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
 from PySide6.QtMultimedia import QMediaPlayer
 from scripts.qa_auth import test_player as Player
 from app.style import STYLE
+from app.theme import load_fonts
 import psutil
 
 start = time.perf_counter()
 app = QApplication([])
 app.setStyle('Fusion')
 app.setStyleSheet(STYLE)
-QFontDatabase.addApplicationFont(str(ROOT/'assets/Ghanachocolate.ttf'))
+load_fonts()
 out = ROOT/'artifacts/qa'
 out.mkdir(parents=True, exist_ok=True)
 settings = QSettings(str(out/'test-settings.ini'), QSettings.IniFormat)

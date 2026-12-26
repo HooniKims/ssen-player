@@ -1,17 +1,12 @@
 {
-  "Cafe24PROSlimAir.otf": {
-    "source": "https://img.cafe24.com/csdstatic/freefonts/download/kr/Cafe24PROSlimAir_v2.0.zip",
-    "sha256": "a61bae08ccf16e18e6187354af16b322d8484e475607ff249cdbc361fd6cdc52",
-    "downloaded": "2026-10-12"
+  "A2Z-4Regular.ttf": {
+    "source": "https://raw.githubusercontent.com/Freesentation/A2Z/refs/heads/main/v1.001/%EC%97%90%EC%9D%B4%ED%88%AC%EC%A7%80%EC%B2%B4-ttf-v1.001.zip",
+    "sha256": "8172b59884cc9d4bad8f271e2557a6ad343a9dd595feb705d96e3f990c37c86f",
+    "downloaded": "2026-12-26"
   },
-  "Cafe24PROSlimMax.otf": {
-    "source": "https://img.cafe24.com/csdstatic/freefonts/download/kr/Cafe24PROSlimMax_v2.0.zip",
-    "sha256": "4b8ee1be8adb4d3fc8958ada15044916f26b0dcca8b0db8341eb8a78662ad787",
-    "downloaded": "2026-10-12"
-  },
-  "Hakgyoansim_JayeonR.ttf": {
-    "source": "https://copyright.keris.or.kr/wft/fntDwnldView?fntGrpId=GFT202508260000000000003",
-    "sha256": "8b40277c5e782b5137e2060608ea41daf9d853c864ce2a293fdd82b4ccf08967",
-    "downloaded": "2026-10-12"
+  "A2Z-6SemiBold.ttf": {
+    "source": "https://raw.githubusercontent.com/Freesentation/A2Z/refs/heads/main/v1.001/%EC%97%90%EC%9D%B4%ED%88%AC%EC%A7%80%EC%B2%B4-ttf-v1.001.zip",
+    "sha256": "4d6098e2b9ad6d44be133f2752773b45aeccb9be1a8a2448073e667ccecf5cec",
+    "downloaded": "2026-12-26"
   }
 }

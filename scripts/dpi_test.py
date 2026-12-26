@@ -6,17 +6,18 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
 sys.path.insert(0,str(ROOT))
 from PySide6.QtCore import QSize, QSettings
-from PySide6.QtGui import QIcon, QFontDatabase
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 from PySide6.QtTest import QTest
 from app.controls import icon
 from app.player import Player
 from app.style import STYLE
+from app.theme import load_fonts
 
 app=QApplication([])
 app.setStyle('Fusion')
 app.setStyleSheet(STYLE)
-QFontDatabase.addApplicationFont(str(ROOT/'assets/Ghanachocolate.ttf'))
+load_fonts()
 out=ROOT/'artifacts/qa/dpi'
 out.mkdir(parents=True,exist_ok=True)
 results=[]

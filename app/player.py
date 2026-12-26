@@ -4,8 +4,8 @@ prepare()
 import json
 from datetime import datetime
 from pathlib import Path
-from PySide6.QtCore import Qt, QUrl, QTimer, QSettings, QStandardPaths, Signal, QObject, QRunnable, QThreadPool, QEvent
-from PySide6.QtGui import QDesktopServices, QShortcut, QKeySequence, QFont
+from PySide6.QtCore import Qt, QSize, QUrl, QTimer, QSettings, QStandardPaths, Signal, QObject, QRunnable, QThreadPool, QEvent
+from PySide6.QtGui import QDesktopServices, QShortcut, QKeySequence, QFont, QPainter
 from PySide6.QtWidgets import (QMainWindow, QWidget, QFrame, QVBoxLayout, QHBoxLayout, QPushButton,
     QLabel, QFileDialog, QSlider, QComboBox, QButtonGroup, QGridLayout, QDialog, QCheckBox,
     QListWidget, QScrollArea, QSizePolicy, QStackedWidget, QApplication, QProxyStyle, QStyle,
@@ -16,9 +16,10 @@ from .ink import Ink
 from .subtitles import read_subtitles, find_subtitle, SUBTITLE_EXTENSIONS
 from . import VERSION
 from .classroom import ClassroomFeatures, SPEEDS
-from .controls import button, icon_only
-from .theme import load_fonts, panel_shadow
-from .flow_layout import FlowLayout
+from .controls import button, dialog_actions, icon_only
+from .hints import WidgetHints, wrap_message, shadow
+from .theme import load_fonts
+from .flow_layout import ToolStrip
 from PySide6.QtSvgWidgets import QSvgWidget
 from .media_tools import resource
 from .auth_gate import ProtectedSettings, issue_permit, consume_permit, revoke_permits
@@ -32,6 +33,20 @@ def stamp(ms):
     h, seconds = divmod(seconds, 3600)
     m, s = divmod(seconds, 60)
     return f'{h}:{m:02}:{s:02}' if h else f'{m:02}:{s:02}'
+
+
+class SingleLineLabel(QLabel):
+    """Keep the original text available to tooltips and assistive tools."""
+    def __init__(self, text, name):
+        super().__init__(text, objectName=name)
+        self.setTextFormat(Qt.PlainText)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        rect = self.contentsRect()
+        painter.drawText(rect, Qt.AlignVCenter | Qt.AlignLeft | Qt.TextSingleLine,
+                         self.fontMetrics().elidedText(self.text(), Qt.ElideRight, rect.width()))
 
 
 class TapToSeek(QProxyStyle):
@@ -125,17 +140,19 @@ class Player(ClassroomFeatures, QMainWindow):
         QApplication.instance().auth_controller = self.auth
         self.auth.changed.connect(self.auth_changed)
         self.canvas.edit_guard = self.require_edit
-        self.auth_button = button('이용권', lambda: self.auth.show())
-        self.header.layout().insertWidget(self.header.layout().count()-1, self.auth_button)
+        self.auth_button = button('이용권', lambda: self.auth.show(), 'account')
+        self.header_actions.insertWidget(self.header_actions.count()-1, self.auth_button)
         self.auth_notice = QLabel('이용권 확인 중…', objectName='authNotice')
         self.auth_notice.setWordWrap(True)
-        self.root.insertWidget(1, self.auth_notice)
+        self.work.insertWidget(0, self.auth_notice)
+        self._compact = None
         QApplication.instance().aboutToQuit.connect(self.auth.shutdown)
         from .updater import UpdateController
         from .update_ui import UpdateUI
         self.updates = UpdateController(self, settings=self.settings._settings,
                                         busy_reason=self.update_busy_reason)
         self.update_ui = UpdateUI(self, self.updates)
+        self.hints = WidgetHints(self)
         QApplication.instance().aboutToQuit.connect(self.updates.shutdown)
 
     def require_edit(self):
@@ -165,43 +182,56 @@ class Player(ClassroomFeatures, QMainWindow):
         central = QWidget()
         self.setCentralWidget(central)
         self.root = QVBoxLayout(central)
-        self.root.setContentsMargins(16, 0, 16, 12)
-        self.root.setSpacing(14)
+        self.root.setContentsMargins(0, 0, 0, 0)
+        self.root.setSpacing(0)
         self.header = QFrame(objectName='header')
         row = QHBoxLayout(self.header)
         self.header.setFixedHeight(72)
-        row.setContentsMargins(12, 0, 12, 0)
-        row.setSpacing(10)
-        logo = QSvgWidget(str(resource('assets/logo.svg')))
-        logo.setFixedSize(160, 34)
+        brand = QHBoxLayout()
+        brand.setSpacing(6)
+        logo = QSvgWidget(str(resource('assets/logo-ssenplayer.svg')))
+        logo.setFixedSize(logo.renderer().defaultSize().scaled(1000, 38, Qt.KeepAspectRatio))
         logo.setAccessibleName('쎈Player')
-        row.addWidget(logo)
+        brand.addWidget(logo)
         from .update_ui import VersionButton
         self.version_button = VersionButton(self.check_update)
-        row.addWidget(self.version_button)
-        self.filename = QLabel('수업에 집중하는 영상 플레이어', objectName='muted')
-        self.filename.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        brand.addWidget(self.version_button)
+        row.addLayout(brand)
+        self.filename = SingleLineLabel('수업에 집중하는 영상 플레이어', 'filename')
         row.addWidget(self.filename, 1)
-        row.addWidget(button('파일 열기', self.open_files, None, 'Ctrl+O · 여러 영상 선택'))
-        row.addWidget(button('자막', self.open_subtitle, None, 'Ctrl+Shift+O · 자막 파일을 영상 위에 끌어 놓아도 적용됩니다'))
-        row.addWidget(button('재생 목록', self.toggle_queue))
-        row.addWidget(button('설정', self.show_settings))
+        self.header_actions = QHBoxLayout()
+        self.header_actions.addWidget(button('파일 열기', self.open_files, None, 'Ctrl+O · 여러 영상 선택'))
+        self.header_actions.addWidget(button('자막', self.open_subtitle, None, 'Ctrl+Shift+O · 자막 파일을 영상 위에 끌어 놓아도 적용됩니다'))
+        self.queue_button = button('재생 목록', self.toggle_queue)
+        self.queue_button.setCheckable(True)
+        self.header_actions.addWidget(self.queue_button)
+        self.header_actions.addWidget(button('설정', self.show_settings))
+        row.addLayout(self.header_actions)
         self.root.addWidget(self.header)
+        self.work = QVBoxLayout()
+        self.work.setContentsMargins(10, 10, 10, 10)
+        self.work.setSpacing(10)
+        self.root.addLayout(self.work, 1)
         self.middle = QHBoxLayout()
-        self.middle.setSpacing(12)
-        self.queue_panel = QFrame()
-        self.queue_panel.setFixedWidth(250)
+        self.middle.setSpacing(10)
+        self.queue_panel = QFrame(objectName='queuePanel')
+        self.queue_panel.setFixedWidth(286)
         queue_layout = QVBoxLayout(self.queue_panel)
-        queue_layout.setContentsMargins(0, 0, 0, 0)
-        queue_layout.addWidget(QLabel('재생 목록 · 위에서부터 순서대로'))
+        queue_layout.setContentsMargins(12, 16, 12, 16)
+        queue_layout.setSpacing(8)
+        queue_layout.addWidget(QLabel('재생 목록 · 위에서부터 순서대로', objectName='section'))
         queue_layout.addWidget(button('YouTube 링크 추가', self.open_youtube_links))
         self.queue_list = QListWidget()
+        self.queue_list.setSpacing(3)
+        self.queue_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.queue_list.setTextElideMode(Qt.ElideRight)
         self.queue_list.itemDoubleClicked.connect(lambda item: self.load(self.queue[self.queue_list.row(item)]))
         queue_layout.addWidget(self.queue_list, 1)
         queue_actions = QHBoxLayout()
-        queue_actions.addWidget(button('위로', lambda: self.move_queue_item(-1)))
-        queue_actions.addWidget(button('아래로', lambda: self.move_queue_item(1)))
-        queue_actions.addWidget(button('삭제', self.remove_queue_item))
+        queue_actions.setSpacing(6)
+        queue_actions.addWidget(button('위로', lambda: self.move_queue_item(-1), 'utility'))
+        queue_actions.addWidget(button('아래로', lambda: self.move_queue_item(1), 'utility'))
+        queue_actions.addWidget(button('삭제', self.remove_queue_item, 'utility'))
         queue_layout.addLayout(queue_actions)
         self.queue_panel.hide()
         self.middle.addWidget(self.queue_panel)
@@ -209,23 +239,17 @@ class Player(ClassroomFeatures, QMainWindow):
         self.video_stack.addWidget(self.canvas)
         self.middle.addWidget(self.video_stack, 1)
         self.tools_scroll = QFrame(objectName='tools')
-        self.tools_scroll.setFixedWidth(260)
-        panel_shadow(self.tools_scroll)
+        self.tools_scroll.setFixedWidth(268)
         panel_layout = QVBoxLayout(self.tools_scroll)
-        panel_layout.setContentsMargins(14, 14, 14, 14)
-        panel_layout.setSpacing(8)
-        options_scroll = QScrollArea()
-        options_scroll.setWidgetResizable(True)
-        options_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.tools = QFrame(objectName='toolOptions')
-        side = QVBoxLayout(self.tools)
-        side.setContentsMargins(2, 4, 2, 4)
-        side.setSpacing(7)
-        label = QLabel('수업 도구', objectName='section')
-        side.addWidget(label)
+        panel_layout.setContentsMargins(12, 12, 12, 12)
+        panel_layout.setSpacing(6)
+        self.tools = ToolStrip('수업 도구')
+        panel_layout.addWidget(self.tools, 1)
         self.tool_group = QButtonGroup(self)
         self.tool_buttons = {}
-        tool_grid = QGridLayout()
+        tool_box = QWidget()
+        tool_grid = QGridLayout(tool_box)
+        tool_grid.setContentsMargins(0, 0, 0, 0)
         tool_grid.setSpacing(6)
         tool_grid.setColumnStretch(0, 1)
         tool_grid.setColumnStretch(1, 1)
@@ -235,6 +259,7 @@ class Player(ClassroomFeatures, QMainWindow):
             b = button(text, lambda _, n=name: self.choose_tool(n), tip=tip)
             b.setCheckable(True)
             b.setObjectName('tool')
+            b.setProperty('band', True)
             self.tool_group.addButton(b)
             self.tool_buttons[name] = b
             index = len(self.tool_buttons)-1
@@ -242,9 +267,11 @@ class Player(ClassroomFeatures, QMainWindow):
                 tool_grid.addWidget(b, 0, 0, 1, 2)
             else:
                 tool_grid.addWidget(b, 1 + (index-1)//2, (index-1)%2)
-        side.addLayout(tool_grid)
+        self.tools.add_control(tool_box)
         self.tool_buttons['pointer'].setChecked(True)
-        colors = QGridLayout()
+        palette = QWidget()
+        colors = QGridLayout(palette)
+        colors.setContentsMargins(0, 0, 0, 0)
         colors.setSpacing(5)
         self.colors = QButtonGroup(self)
         for i, (name, color) in enumerate(zip(['노랑', '빨강', '하늘', '하양', '초록', '검정'], ['#ffdf59', '#ff6565', '#55d9fc', '#ffffff', '#59dd91', '#151f1a'])):
@@ -255,83 +282,86 @@ class Player(ClassroomFeatures, QMainWindow):
             self.colors.addButton(b)
             b.setChecked(i == 0)
             colors.addWidget(b, i//2, i%2)
-        side.addLayout(colors)
+        self.tools.add_control(palette)
+        sizes = QWidget()
+        pen_settings = QVBoxLayout(sizes)
+        pen_settings.setContentsMargins(0, 0, 0, 0)
         self.width_combo = QComboBox()
         self.width_combo.addItems(['가는 펜', '중간 펜', '굵은 펜'])
         self.width_combo.setCurrentIndex(1)
         self.width_combo.currentIndexChanged.connect(self.choose_width)
-        side.addWidget(self.width_combo)
+        pen_settings.addWidget(self.width_combo)
         self.eraser_size = QComboBox()
         self.eraser_size.addItems(['작은 지우개', '중간 지우개', '큰 지우개'])
         self.eraser_size.setCurrentIndex(1)
         self.eraser_size.setAccessibleName('부분 지우개 크기')
         self.eraser_size.currentIndexChanged.connect(lambda i: setattr(self.canvas, 'eraser_radius', [12, 24, 48][i]))
         self.eraser_size.hide()
-        side.addWidget(self.eraser_size)
-        edits = QVBoxLayout()
-        edits.addWidget(icon_only(button('되돌리기', self.undo, tip='되돌리기 · Ctrl+Z')))
-        edits.addWidget(icon_only(button('다시 실행', self.redo, tip='다시 실행 · Ctrl+Y')))
-        edits.addWidget(icon_only(button('모두 지우기', self.clear_ink, tip='모두 지우기 · 되돌리기로 복원 가능')))
-        side.addLayout(edits)
-        side.addStretch()
-        options_scroll.setWidget(self.tools)
-        panel_layout.addWidget(options_scroll, 1)
+        pen_settings.addWidget(self.eraser_size)
+        self.tools.add_control(sizes)
+        self.tools.add_control(icon_only(button('되돌리기', self.undo, tip='되돌리기 · Ctrl+Z')))
+        self.tools.add_control(icon_only(button('다시 실행', self.redo, tip='다시 실행 · Ctrl+Y')))
+        self.tools.add_control(icon_only(button('모두 지우기', self.clear_ink, tip='모두 지우기 · 되돌리기로 복원 가능')))
+
         side = panel_layout
         self.capture_button = button('캡처 저장', self.capture, None, '영상 + 필기를 PNG로 저장 · Ctrl+S')
         side.addWidget(self.capture_button)
         utilities = QHBoxLayout()
         utilities.setSpacing(6)
-        utilities.addWidget(icon_only(button('저장 폴더', self.open_capture_dir)))
-        self.full_button = button('전체 화면', self.cycle_fullscreen, tip='F11 · 수업 화면 → 완전 화면 → 창 모드')
-        utilities.addWidget(self.full_button, 1)
+        utilities.addWidget(icon_only(button('저장 폴더', self.open_capture_dir, 'utility')))
+        self.full_button = button('전체 화면', self.cycle_fullscreen, 'utility', tip='F11 · 수업 화면 → 완전 화면 → 창 모드')
+        utilities.addWidget(self.full_button)
         side.addLayout(utilities)
         self.window_button = button('창 모드', lambda: self.set_mode('window'))
         self.window_button.hide()
         side.addWidget(self.window_button)
         self.middle.addWidget(self.tools_scroll)
-        self.root.addLayout(self.middle, 1)
+        self.work.addLayout(self.middle, 1)
         self.footer = QFrame(objectName='footer')
         foot = QVBoxLayout(self.footer)
-        foot.setContentsMargins(16, 10, 16, 12)
-        panel_shadow(self.footer)
+        foot.setContentsMargins(8, 6, 8, 6)
+        foot.setSpacing(4)
         track = QHBoxLayout()
-        self.time = QLabel('00:00 / 00:00')
+        self.time = QLabel('00:00 / 00:00', objectName='clock')
         self.time.setMinimumWidth(140)
         self.seek_style = TapToSeek()
         self.seek = QSlider(Qt.Horizontal)
         self.seek.setStyle(self.seek_style)
         self.seek.setRange(0, 1)
-        self.seek.setMinimumHeight(28)
+        self.seek.setFixedHeight(26)
         self.seek.sliderReleased.connect(lambda: self.seek_to(self.seek.value()))
         track.addWidget(self.time)
         track.addWidget(self.seek, 1)
         foot.addLayout(track)
-        controls = FlowLayout()
-        controls.setSpacing(8)
-        controls.addWidget(icon_only(button('이전', lambda: self.next_file(-1))))
-        controls.addWidget(button('−5초', lambda: self.jump(-5000)))
+        controls = ToolStrip()
+        controls.setFixedHeight(44)
+        self.transport = controls
+        controls.add_control(icon_only(button('이전', lambda: self.next_file(-1))))
+        controls.add_control(button('−5초', lambda: self.jump(-5000)))
         self.play_button = button('재생', self.toggle, 'primary', 'Space')
-        self.play_button.setMinimumWidth(70)
-        controls.addWidget(self.play_button)
+        self.play_button.setMinimumWidth(124)
+        controls.add_control(self.play_button)
         self.countdown_button = icon_only(button('5초 후 재생', self.start_countdown,
             tip='5초 후 재생 · 화면의 5, 4, 3, 2, 1이 사라지는 순간 재생 · 다시 누르면 취소'))
         self.countdown_button.setCheckable(True)
-        controls.addWidget(self.countdown_button)
-        controls.addWidget(button('+5초', lambda: self.jump(5000)))
-        controls.addWidget(icon_only(button('다음', lambda: self.next_file(1))))
-        self.speed = QComboBox()
+        controls.add_control(self.countdown_button)
+        controls.add_control(button('+5초', lambda: self.jump(5000)))
+        controls.add_control(icon_only(button('다음', lambda: self.next_file(1))))
+        self.speed = QComboBox(objectName='speed')
         self.speed.addItems(['0.5×', '0.75×', '1.0×', '1.25×', '1.5×', '2.0×'])
         self.speed.setCurrentIndex(2)
         self.speed.setToolTip('재생 속도')
         self.speed.currentIndexChanged.connect(lambda i: self.set_speed(SPEEDS[i]))
-        controls.addWidget(self.speed)
+        controls.add_control(self.speed)
         self.ab_button = button('여기부터', self.ab_repeat, tip='시작 장면에서 여기부터 → 끝 장면에서 여기까지')
-        controls.addWidget(self.ab_button)
+        controls.add_control(self.ab_button)
         self.loop_button = button('한 편 반복', self.toggle_loop)
         self.loop_button.setCheckable(True)
-        controls.addWidget(self.loop_button)
+        controls.add_control(self.loop_button)
         self.mute_button = button('음소거', self.toggle_mute)
+        self.mute_button.setProperty('band', True)
         volume_group = QWidget()
+        volume_group.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         volume_row = QHBoxLayout(volume_group)
         volume_row.setContentsMargins(0, 0, 0, 0)
         volume_row.setSpacing(8)
@@ -344,18 +374,21 @@ class Player(ClassroomFeatures, QMainWindow):
         self.volume.setToolTip('음량')
         self.volume.valueChanged.connect(self.set_volume)
         volume_row.addWidget(self.volume)
-        controls.addWidget(volume_group)
-        foot.addLayout(controls)
-        self.root.addWidget(self.footer)
-        self.status = QLabel('영상 위에 필기하고 수업 장면을 캡처해 보세요.', objectName='status')
+        controls.add_control(volume_group, trailing=True)
+        foot.addWidget(controls)
+        self.work.addWidget(self.footer)
+        self.status = SingleLineLabel('영상 위에 필기하고 수업 장면을 캡처해 보세요.', 'status')
+        self.status.setFixedHeight(42)
         self.toast = QLabel(self, objectName='toast')
+        shadow(self.toast, 6, 20, 46)
         self.toast.setWordWrap(True)
         self.toast.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.toast.hide()
         self.toast_timer = QTimer(self)
         self.toast_timer.setSingleShot(True)
         self.toast_timer.timeout.connect(self.toast.hide)
-        self.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.toast.setTextFormat(Qt.PlainText)
+        self.toast.setAlignment(Qt.AlignCenter)
         self.root.addWidget(self.status)
         self.pure_exit = button('수업 도구 보기', lambda: self.set_mode('classroom'), 'pureExit')
         self.pure_exit.setParent(self)
@@ -374,13 +407,42 @@ class Player(ClassroomFeatures, QMainWindow):
         self.countdown_timer.timeout.connect(self.countdown_tick)
         self.countdown_left = 0
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        compact = self.width() <= 1440
+        if self._compact != compact:
+            self._compact = compact
+            margin = 12 if compact else 16
+            self.header.layout().setContentsMargins(margin, 0, margin, 0)
+            self.header.layout().setSpacing(10 if compact else 20)
+            self.header_actions.setSpacing(6 if compact else 8)
+            for panel in (self.header, self.footer, self.tools_scroll, self.queue_panel):
+                panel.setProperty('compact', compact)
+                for b in panel.findChildren(QPushButton):
+                    if panel is self.header:
+                        side = 17 if compact else 18
+                        b.setIconSize(QSize(side, side))
+                    b.style().unpolish(b)
+                    b.style().polish(b)
+                    b.updateGeometry()
+        if self.toast.isVisible():
+            self.place_toast()
+        self.place_countdown()
+
+    def place_toast(self):
+        self.toast.ensurePolished()
+        text_width = max((self.toast.fontMetrics().horizontalAdvance(line)
+                          for line in self.toast.text().splitlines()), default=0)
+        self.toast.setFixedWidth(min(640, self.width() - 64, text_width + 44))
+        self.toast.setFixedHeight(max(50, self.toast.heightForWidth(self.toast.width())))
+        bottom = self.footer.y() if self.footer.isVisible() else self.height()
+        self.toast.move((self.width() - self.toast.width()) // 2, bottom - self.toast.height() - 16)
+
     def notify(self, text):
         self.status.setText(text)
         self.status.setToolTip(text)
-        self.toast.setText(text)
-        self.toast.setFixedWidth(min(640, self.width() - 64))
-        self.toast.adjustSize()
-        self.toast.move((self.width() - self.toast.width()) // 2, self.height() - self.toast.height() - 26)
+        self.toast.setText(wrap_message(self.toast, text, 596))
+        self.place_toast()
         self.toast.show()
         self.toast.raise_()
         self.toast_timer.start(4000)
@@ -409,6 +471,7 @@ class Player(ClassroomFeatures, QMainWindow):
         self.add_files(paths, enqueue=True)
         if any(Path(p).suffix.lower() not in SUBTITLE_EXTENSIONS for p in paths):
             self.queue_panel.show()
+            self.queue_button.setChecked(True)
             self.notify(f'영상 {len(self.queue) - before}개를 재생 목록에 추가했습니다.')
         if self.isMinimized():
             self.setWindowState(self.windowState() & ~Qt.WindowMinimized)
@@ -421,6 +484,8 @@ class Player(ClassroomFeatures, QMainWindow):
         dialog.setWindowTitle('YouTube 링크를 재생 목록에 추가')
         dialog.resize(580, 400)
         layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setSpacing(12)
         hint = QLabel('링크를 한 줄에 하나씩 붙여 넣으세요. 공백으로 구분해도 됩니다.\n입력한 순서대로 추가되며, 현재 재생은 계속됩니다.')
         hint.setWordWrap(True)
         layout.addWidget(hint)
@@ -441,10 +506,7 @@ class Player(ClassroomFeatures, QMainWindow):
             dialog.accept()
             self.notify(f'YouTube 영상 {count}개를 재생 목록에 추가했습니다. 항목을 두 번 누르면 재생합니다.')
             if play.isChecked(): self.load(urls[0])
-        actions = QHBoxLayout()
-        actions.addWidget(button('취소', dialog.reject))
-        actions.addWidget(button('목록에 추가', add))
-        layout.addLayout(actions)
+        layout.addLayout(dialog_actions(button('취소', dialog.reject), button('목록에 추가', add, 'primary')))
         dialog.exec()
         dialog.deleteLater()
 
@@ -459,6 +521,7 @@ class Player(ClassroomFeatures, QMainWindow):
             self.queue_list.item(len(self.queue)-1).setToolTip(url)
             count += 1
         self.queue_panel.show()
+        self.queue_button.setChecked(True)
         return urls, count
 
     def move_queue_item(self, delta):
@@ -637,6 +700,7 @@ class Player(ClassroomFeatures, QMainWindow):
 
     def toggle_queue(self):
         self.queue_panel.setVisible(not self.queue_panel.isVisible())
+        self.queue_button.setChecked(self.queue_panel.isVisible())
 
     def choose_tool(self, name):
         if name != 'pointer' and not self.require_edit():
@@ -739,11 +803,13 @@ class Player(ClassroomFeatures, QMainWindow):
         self.tools_scroll.setVisible(mode != 'pure')
         self.status.setVisible(mode != 'pure')
         self.queue_panel.hide()
+        self.queue_button.setChecked(False)
+        self.tools.popup.hide()
+        self.transport.popup.hide()
         self.window_button.setVisible(mode == 'classroom')
         self.full_button.setText('완전 화면' if mode == 'classroom' else '전체 화면')
-        margin = 0 if mode == 'pure' else 12
-        self.root.setContentsMargins(margin, margin, margin, margin)
-        self.root.setSpacing(0 if mode == 'pure' else 10)
+        margin = 0 if mode == 'pure' else 10
+        self.work.setContentsMargins(margin, margin, margin, margin)
         if mode == 'window':
             self.showMaximized() if getattr(self, 'was_maximized', False) else self.showNormal()
         else:
@@ -772,8 +838,11 @@ class Player(ClassroomFeatures, QMainWindow):
         if obj in self.file_drop_targets:
             if event.type() in (QEvent.DragEnter, QEvent.DragMove):
                 if any(url.isLocalFile() for url in event.mimeData().urls()):
+                    self.canvas.set_dragging(obj is self.canvas.viewport())
                     event.acceptProposedAction()
                     return True
+            elif event.type() == QEvent.DragLeave:
+                self.canvas.set_dragging(False)
             elif event.type() == QEvent.Drop and event.mimeData().hasUrls():
                 self.dropEvent(event)
                 return True
@@ -837,7 +906,7 @@ class Player(ClassroomFeatures, QMainWindow):
         layout.setContentsMargins(25, 25, 25, 25)
         layout.setSpacing(14)
         layout.addWidget(button('기본 동영상 앱으로 설정', self.open_default_apps))
-        layout.addWidget(QLabel('캡처·녹화·구간 저장 폴더'))
+        layout.addWidget(QLabel('캡처·녹화·구간 저장 폴더', objectName='section'))
         folder = QLabel(self.capture_dir)
         folder.setWordWrap(True)
         layout.addWidget(folder)
@@ -849,7 +918,7 @@ class Player(ClassroomFeatures, QMainWindow):
                 self.settings.setValue('capture_dir', path)
                 folder.setText(path)
         layout.addWidget(button('저장 폴더 변경', change_folder))
-        layout.addWidget(QLabel('자막과 음성'))
+        layout.addWidget(QLabel('자막과 음성', objectName='section'))
         layout.addWidget(button('자막 파일 열기 · SRT / SMI / VTT', self.open_subtitle))
         visible = QCheckBox('자막 표시')
         visible.setChecked(self.canvas.subtitle_visible)
@@ -880,7 +949,7 @@ class Player(ClassroomFeatures, QMainWindow):
         layout.addWidget(QLabel('F11  수업 / 완전 화면 전환    Esc  이전 화면\nCtrl+S  영상 + 필기 캡처    Ctrl+Z  필기 되돌리기', objectName='muted'))
         from .legal import LegalPanel
         layout.addWidget(LegalPanel())
-        layout.addWidget(button('닫기', dialog.accept, 'primary'))
+        outer.addLayout(dialog_actions(button('닫기', dialog.accept)))
         dialog.exec()
 
     def select_embedded_subtitle(self, index):
@@ -955,6 +1024,7 @@ class Player(ClassroomFeatures, QMainWindow):
         if any(url.isLocalFile() for url in event.mimeData().urls()): event.acceptProposedAction()
 
     def dropEvent(self, event):
+        self.canvas.set_dragging(False)
         self.add_files([url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()])
         event.acceptProposedAction()
 

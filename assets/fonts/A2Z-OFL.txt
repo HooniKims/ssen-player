@@ -1,5 +1,6 @@
-Copyright (c) 2025 by KERIS. All rights reserved.
-Official distribution: https://copyright.keris.or.kr/wft/fntDwnldView?fntGrpId=GFT202508260000000000003
+Copyright © 2026 PT&
+Designed by Lee Juim (이주임)
+Latin glyphs from Outfit by Smartsheet Inc, Rodrigo Fuenzalida
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

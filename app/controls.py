@@ -1,9 +1,10 @@
 """Family-app buttons with bundled Phosphor icons and touch targets."""
 from functools import lru_cache
-from PySide6.QtCore import Qt, QSize, QRectF
-from PySide6.QtGui import QIcon, QPainter, QPainterPath, QColor, QPen, QFontMetricsF
-from PySide6.QtWidgets import QPushButton, QStyleOptionButton, QStyle
+from PySide6.QtCore import Qt, QSize, QRectF, QTimer
+from PySide6.QtGui import QIcon, QPainter, QPalette, QColor, QPen, QFontMetricsF
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QStyleOptionButton, QStyle
 from .media_tools import resource
+from .theme import COLORS
 
 ICONS = {'파일 열기':'folder-open','YouTube':'youtube-logo','재생 목록':'list-bullets',
     '설정':'sliders-horizontal','선택':'cursor','펜':'pen','형광펜':'highlighter',
@@ -18,7 +19,13 @@ ICONS = {'파일 열기':'folder-open','YouTube':'youtube-logo','재생 목록':
     '닫기':'x','취소':'x','다음에':'x','나중에':'x','기본 앱 설정 열기':'sliders-horizontal','이용약관 보기':'file','이용약관 닫기':'file',
     '새 버전 확인':'arrow-clockwise','지금 업데이트':'download','업데이트 확인':'arrow-clockwise',
     '저장 폴더 변경':'folder-open','기본 동영상 앱으로 설정':'sliders-horizontal',
-    '이용권':'check','센스쿨 계정':'check','무료 체험':'check','통합 이용권':'check',
+    '이용권':'shield-check','센스쿨 계정':'shield-check','무료 체험':'shield-check','통합 이용권':'shield-check',
+    '업데이트':'download','새 ZIP 받기':'download','재시작하여 설치':'arrow-clockwise','지금 확인':'arrow-clockwise',
+    '업데이트 확인 중…':'arrow-clockwise','이 버전 건너뛰기':'skip-forward','이 버전은 건너뛰었어요':'skip-forward',
+    '자막':'subtitles','자막 파일 열기 · SRT / SMI / VTT':'subtitles','더보기':'list',
+    '위로':'arrow-up','아래로':'arrow-down','삭제':'trash','선택 구간 삭제':'trash',
+    'YouTube 링크 추가':'youtube-logo','목록에 추가':'plus','업데이트 안내':'arrow-clockwise',
+    '−0.5초':'minus','+0.5초':'plus',
     '검색 / 열기':'search','현재 위치':'bookmark-simple','녹화 시작':'record'}
 
 @lru_cache(maxsize=100)
@@ -46,10 +53,40 @@ class ActionButton(QPushButton):
             symbol = ('folder-open' if '열기' in text else 'download' if '저장' in text else
                       'x' if '닫' in text or '삭제' in text else 'repeat' if '반복' in text else
                       'check' if '완료' in text else 'file')
-        self.setIcon(icon(symbol, self.objectName() == 'primary' or text.startswith('녹화 종료')))
+        self.setIcon(icon(symbol))
+
+    def set_busy(self, busy):
+        if bool(self.property('busy')) == busy:
+            return
+        self.setProperty('busy', busy)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        if busy:
+            self._angle = 0
+            self._spinner = QTimer(self)
+            self._spinner.timeout.connect(self._spin)
+            self._spinner.start(50)
+        else:
+            self._spinner.stop()
+            self._spinner.deleteLater()
+        self.update()
+
+    def _spin(self):
+        self._angle = (self._angle + 18) % 360
+        self.update()
+
+    def gap(self):
+        if self.iconSize().width() == 17:
+            return 4
+        return 6 if self.property('band') else 7
+
+    def sizeHint(self):
+        size = super().sizeHint()
+        # Qt reserves four pixels between icon and text. The series uses 4, 6 or 7.
+        size.setWidth(size.width() + self.gap() - 4)
+        return size
 
     def paintEvent(self, event):
-        # Draw the supplied regular face with a thin outline, never synthetic bold.
         option = QStyleOptionButton()
         self.initStyleOption(option)
         option.text = ''
@@ -57,28 +94,40 @@ class ActionButton(QPushButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         self.style().drawControl(QStyle.CE_PushButton, option, painter, self)
-        primary = self.objectName() == 'primary' or self.text().startswith('녹화 종료')
-        color = QColor('#FFFFFF' if primary else '#006241' if self.isChecked() else '#1F1F1F')
-        if not self.isEnabled(): color = QColor('#6B6B6B')
         fm = QFontMetricsF(self.font())
         text = self.text().replace('&', '')
-        width = fm.horizontalAdvance(text)
-        x = (self.width() - width - 25) / 2
-        y = (self.height() - 18) / 2
+        side = self.iconSize().width()
+        offset = side + self.gap()
+        x = (self.width() - fm.horizontalAdvance(text) - offset) / 2
+        y = (self.height() - side) / 2
         swatch = self.property('swatch')
-        if swatch:
-            painter.setPen(QPen(QColor('#D9D5CC'), 1))
+        busy = self.property('busy')
+        if busy:
+            painter.setPen(QPen(QColor('white'), 2, Qt.SolidLine, Qt.RoundCap))
+            painter.drawArc(QRectF(x+2, y+2, side-4, side-4), -self._angle*16, 260*16)
+        elif swatch:
+            painter.setPen(QPen(QColor(COLORS['button_line']), 1))
             painter.setBrush(QColor(swatch))
-            painter.drawRoundedRect(QRectF(x, y, 18, 18), 3, 3)
+            painter.drawRoundedRect(QRectF(x, y, side, side), 3, 3)
         else:
-            self.icon().paint(painter, int(x), int(y), 18, 18, Qt.AlignCenter,
-                              QIcon.Normal if self.isEnabled() else QIcon.Disabled,
-                              QIcon.On if self.isChecked() else QIcon.Off)
-        path = QPainterPath()
-        path.addText(x + 25, (self.height() - fm.height()) / 2 + fm.ascent(), self.font(), text)
-        painter.setBrush(color)
-        painter.setPen(QPen(color, .4 if primary else .5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        painter.drawPath(path)
+            pix = self.icon().pixmap(self.iconSize(), self.devicePixelRatioF())
+            if not pix.isNull():
+                tint = QPainter(pix)
+                tint.setCompositionMode(QPainter.CompositionMode_SourceIn)
+                ink = self.palette().color(QPalette.ButtonText)
+                if ink.name().upper() in (COLORS['dark'], COLORS['brand']):
+                    ink = QColor(COLORS['primary'])
+                tint.fillRect(pix.rect(), ink)
+                tint.end()
+                painter.drawPixmap(round(x), round(y), pix)
+        if busy:
+            painter.setPen(QColor('white'))
+        elif self.isChecked() and self.isEnabled():
+            painter.setPen(QColor(COLORS['brand']))
+        else:
+            painter.setPen(self.palette().color(QPalette.ButtonText))
+        painter.drawText(QRectF(x + offset, 0, self.width(), self.height()),
+                         Qt.AlignVCenter | Qt.AlignLeft | Qt.TextSingleLine, text)
 
 def button(text, callback, name=None, tip=None):
     b = ActionButton(text)
@@ -93,3 +142,12 @@ def icon_only(b):
     # Compatibility for existing callers: all actions now retain visible labels.
     b.setToolTip(b.toolTip() or b.text())
     return b
+
+def dialog_actions(*buttons):
+    row = QHBoxLayout()
+    row.setSpacing(8)
+    row.addStretch()
+    for action in buttons:
+        action.setProperty('dialogAction', True)
+        row.addWidget(action)
+    return row

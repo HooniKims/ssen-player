@@ -29,8 +29,6 @@ Python — Python Software Foundation License. https://www.python.org/psf/licens
 PyInstaller bootloader — GPL-2.0-or-later with bootloader exception.
 https://pyinstaller.org/en/stable/license.html
 
-Ghanachocolate font — Lotte. See assets/Ghanachocolate-NOTICE.txt.
-
 Licenses included by the packaging tools are retained in the application bundle.
 Users may replace compatible LGPL shared libraries for debugging modifications.
 No restriction on reverse engineering for that purpose is imposed by this app.
@@ -68,11 +66,13 @@ https://github.com/phosphor-icons/core/tree/2b75f3ad12b420c9504ef05df8d2564a28f8
 See assets/licenses/Phosphor-MIT.txt.
 
 
-SEN design typography (bundled, offline)
-Cafe24 PRO Slim Air and Max v2.0: https://fonts.cafe24.com/
-SIL OFL 1.1, see assets/licenses/License-PRO SLIM Air.pdf and License-PRO SLIM Max.pdf.
-Hakgyoansim Jayeon R: Copyright (c) 2025 KERIS, SIL OFL 1.1.
-See assets/licenses/Hakgyoansim-Jayeon-OFL.txt and SIL-OFL-1.1.txt.
+에이투지체(A2Z) v1.001, 4 Regular 및 6 SemiBold
+Copyright © 2026 PT&
+디자인 이주임(Lee Juim). 라틴 글자는 Smartsheet Inc와 Rodrigo Fuenzalida의 Outfit을 바탕으로 제작했습니다.
+쎈Player 로고는 에이투지체 SemiBold 글자 윤곽으로 만들었습니다.
+https://freesentation.blog/a2z
+SIL Open Font License 1.1 전문은 assets/fonts/A2Z-OFL.txt에 있습니다.
+
 SEN common UI SVG paths follow the user-provided series design guide.
 
 Common authentication kit: bundled noble-ed25519 and noble-hashes (MIT).

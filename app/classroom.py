@@ -6,7 +6,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,
     QDoubleSpinBox,QListWidget,QCheckBox,QMessageBox)
 from .ink import Ink
-from .controls import button
+from .controls import button, dialog_actions
 
 SPEEDS = [.5, .75, 1, 1.25, 1.5, 2]
 
@@ -19,7 +19,7 @@ class ClassroomFeatures:
         self.recorder.elapsed.connect(lambda sec:self.record_button.setText(f'녹화 종료 {sec//60:02}:{sec%60:02}'))
         self.recorder.warning.connect(self.notify)
         self.close_after_recording = False
-        self.header.layout().insertWidget(4, self.make_button('YouTube', self.open_youtube))
+        self.header_actions.insertWidget(1, self.make_button('YouTube', self.open_youtube))
         side = self.tools_scroll.layout()
         side.insertWidget(1, self.make_button('구간 설정', self.show_segments))
         self.record_button = self.make_button('수업 녹화', self.show_recording)
@@ -183,18 +183,19 @@ class ClassroomFeatures:
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(22,22,22,22)
         layout.setSpacing(12)
-        layout.addWidget(QLabel('여기부터 → 여기까지 → 반복 재생'))
+        layout.addWidget(QLabel('여기부터 → 여기까지 → 반복 재생', objectName='dialogTitle'))
         fields = []
         for label, initial in [('시작 (초)', self.a if self.a is not None else self.current_position()),
                                ('끝 (초)', self.b if self.b is not None else min(self.current_duration(),self.current_position()+30000))]:
             row = QHBoxLayout()
-            row.addWidget(QLabel(label))
+            field_label = QLabel(label)
+            field_label.setFixedWidth(72)
+            row.addWidget(field_label)
             spin = QDoubleSpinBox()
             spin.setDecimals(1)
             spin.setRange(0,self.current_duration()/1000)
             spin.setSingleStep(.5)
             spin.setValue(initial/1000)
-            spin.setMinimumHeight(44)
             row.addWidget(spin,1)
             row.addWidget(self.make_button('현재 위치',lambda _,s=spin:s.setValue(self.current_position()/1000)))
             layout.addLayout(row)
@@ -220,6 +221,8 @@ class ClassroomFeatures:
         name.setPlaceholderText('구간 이름 · 예: 실험 결과, 발음 연습')
         layout.addWidget(name)
         saved=QListWidget()
+        saved.setSpacing(3)
+        saved.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         data=self.segment_data()
         entries=list(data.get(self.current,[]))
         def refresh():
@@ -251,7 +254,7 @@ class ClassroomFeatures:
                 persist()
         row=QHBoxLayout()
         row.addWidget(self.make_button('구간 목록에 저장',save))
-        row.addWidget(self.make_button('선택 구간 삭제',remove))
+        row.addWidget(button('선택 구간 삭제', remove, 'danger'))
         layout.addLayout(row)
         refresh()
         saved.itemClicked.connect(recall)
@@ -265,8 +268,8 @@ class ClassroomFeatures:
                 return
             from .clips import ClipDialog
             ClipDialog(dialog,self.current,a/1000,b/1000,self.capture_dir,self.source_kind=='youtube', permit=issue_permit('clip')).exec()
-        layout.addWidget(self.make_button('이 구간을 MP4로 저장 · 필기 제외',export))
-        layout.addWidget(self.make_button('닫고 영상 보기',dialog.accept))
+        layout.addLayout(dialog_actions(button('이 구간을 MP4로 저장 · 필기 제외', export, 'primary'),
+                                        button('닫고 영상 보기', dialog.accept)))
         dialog.setModal(False)
         # Keep playback controls reachable while marking the current scene.
         dialog.setAttribute(Qt.WA_DeleteOnClose)
@@ -276,6 +279,8 @@ class ClassroomFeatures:
 
     def show_recording(self):
         if self.recorder.active:
+            self.record_button.setStyleSheet('')
+            self.record_button.set_busy(True)
             self.record_button.setEnabled(False)
             self.record_button.setText('녹화 저장 중…')
             self.notify('녹화를 종료하고 MP4로 저장하고 있습니다…')
@@ -290,7 +295,7 @@ class ClassroomFeatures:
         layout.setContentsMargins(22,22,22,22)
         layout.setSpacing(14)
         layout.addWidget(QLabel('영상과 필기하는 과정을 함께 MP4로 저장합니다.'))
-        layout.addWidget(QLabel('720p · 20fps · 도구 모음 제외'))
+        layout.addWidget(QLabel('720p · 20fps · 도구 모음 제외', objectName='muted'))
         sound=QCheckBox('시스템 소리 포함 · 다른 앱의 소리도 녹음됩니다')
         sound.setChecked(True)
         mic=QCheckBox('기본 마이크 소리 포함 · 교사 설명 녹음')
@@ -303,17 +308,17 @@ class ClassroomFeatures:
             try:
                 self.recorder.start(self.capture_dir,sound.isChecked(),mic.isChecked())
                 self.record_button.setText('녹화 종료 00:00')
-                self.record_button.setStyleSheet('background:#C23B22;color:white;')
+                self.record_button.setStyleSheet('color:#C23B22;')
                 self.notify('수업 녹화 중 · 영상과 필기를 함께 녹화합니다.')
                 dialog.accept()
             except Exception as error: label.setText('녹화를 시작하지 못했습니다: '+str(error))
-        layout.addWidget(self.make_button('녹화 시작',start))
-        layout.addWidget(self.make_button('취소',dialog.reject))
+        layout.addLayout(dialog_actions(button('녹화 시작', start, 'primary'), button('취소', dialog.reject)))
         dialog.exec()
 
     def recording_finished(self,path,error):
         self.recorder.timer.stop()
         self.record_button.setText('수업 녹화')
+        self.record_button.set_busy(False)
         self.record_button.setEnabled(True)
         self.record_button.setStyleSheet('')
         self.notify('녹화 저장 완료 · '+path if path else '녹화 저장 실패: '+error)

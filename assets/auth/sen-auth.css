@@ -1,10 +1,129 @@
-@font-face{font-family:SenBody;src:url('../fonts/Cafe24PROSlimAir.otf')}@font-face{font-family:SenHeading;src:url('../fonts/Cafe24PROSlimMax.otf')}@font-face{font-family:SenDisplay;src:url('../fonts/Hakgyoansim_JayeonR.ttf')}
-*{box-sizing:border-box;font-synthesis:none}body{margin:0;background:#F2F0EB;color:#1F1F1F;font:16px SenBody}header,main,#authBar{display:none!important}
-#authDialog{width:calc(100vw - 32px);max-height:calc(100vh - 32px);margin:16px;padding:24px 28px;border:0;border-radius:16px;box-shadow:0 6px 20px #1f1f1f0d;color:#1F1F1F}
-#authDialog,#authDialog p,#authDialog label,#authDialog input,#authDialog *{font-family:SenBody,sans-serif;font-weight:400;color:#1F1F1F}
-#authDialog h2,#authDialog h3{font-family:SenHeading;font-weight:400;color:#111}#authDialog h2{font-size:21px}
-#authDialog button{font:15px SenDisplay;background:white;border:1px solid #D9D5CC;border-radius:8px;min-height:42px;padding:0 14px;-webkit-text-stroke:.5px currentColor}
-#authDialog button:before{content:'';display:inline-block;width:18px;height:18px;margin-right:7px;vertical-align:middle;background:currentColor;mask:url('../icons/green/check.svg') center/contain no-repeat}#authDialog button.primary{background:#00754A;color:white;border-color:#00754A}#authDialog button.primary:before{color:white}
-#authDialog button:focus-visible,#authDialog input:focus{outline:2px solid #00754A;outline-offset:2px}#authDialog input{border-color:#D9D5CC;font-size:16px}#authDialog p.auth-note{font-size:15px;color:#555}#authDialog::backdrop{background:#F2F0EB}#authDialog a{color:#006241}#authBadge{background:#FDF1E2;color:#B25E09}#authBadge[data-mode=full]{background:#E6F2EC;color:#00754A}#authError{background:#FBEAE6;color:#C23B22}
+/* 공통 인증 키트의 auth.css 뒤에 적용하는 쎈Player 화면 스타일 */
+@font-face {
+  font-family: A2Z;
+  src: url("../fonts/A2Z-4Regular.ttf") format("truetype");
+  font-weight: 100 500;
+  font-display: block;
+}
+@font-face {
+  font-family: A2Z;
+  src: url("../fonts/A2Z-6SemiBold.ttf") format("truetype");
+  font-weight: 600 900;
+  font-display: block;
+}
+* { box-sizing: border-box; font-synthesis: none; }
+body { margin: 0; background: #F2F0EB; }
+header, main, #authBar { display: none !important; }
 
-#authDialog #authClose:before{mask-image:url('../icons/green/x.svg')}#authDialog #authViewOnly:before{mask-image:url('../icons/green/play.svg')}#authDialog #authDevicesButton:before{mask-image:url('../icons/green/list-bullets.svg')}
+#authDialog, #authDialog * { font-family: A2Z, "Malgun Gothic", sans-serif; }
+#authDialog {
+  width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: 24px 28px;
+  background: #fff;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0,0,0,.25);
+  font-size: 16px;
+  line-height: 1.55;
+  color: #1F1F1F;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+#authDialog::backdrop { background: rgba(30,57,50,.35); }
+#authDialog h2, #authDialog h3 {
+  margin: 0;
+  color: #111;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+#authDialog h3 { margin-top: 10px; font-size: 18px; word-break: keep-all; }
+#authDialog p, #authDialog label { font-weight: 400; margin: 6px 0; }
+#authDialog .auth-actions:not(:has(button:not([hidden]))) { display: none; }
+#authDialog summary { margin-top: 8px; font-size: 15px; font-weight: 600; color: #1E3932; cursor: pointer; }
+#authDialog p.auth-note, #authDialog .auth-device small { font-size: 15px; color: #555; }
+#authDialog a { color: #006241; }
+#authDialog .auth-section, #authDialog .auth-device { border-color: #E3E0D8; }
+#authBadge {
+  margin-top: 8px;
+  background: #FDF1E2;
+  color: #B25E09;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#authBadge[data-mode="full"] { background: #E6F2EC; color: #00754A; }
+#authError { background: #FBEAE6; color: #C23B22; }
+#authBusy, #authNotice { color: #006241; }
+
+#authForm { align-items: center; gap: 6px 10px; margin: 12px 0 16px; }
+#authDialog form label { margin: 4px 0 0; font-weight: 600; }
+#authDialog input {
+  height: 40px;
+  min-height: 40px;
+  border: 1px solid #D9D5CC;
+  border-radius: 8px;
+  padding: 0 10px;
+  color: #1F1F1F;
+  font-size: 15px;
+}
+#authDialog :focus-visible { outline: 3px solid rgba(0,117,74,.45); outline-offset: 2px; }
+#authDialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 14px;
+  background: #fff;
+  border: 1px solid #D9D5CC;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1E3932;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#authDialog button:hover { background: #FBFAF7; border-color: #BDB8AD; }
+#authDialog button:active { background: #F4F2ED; }
+#authDialog button.primary { background: #00754A; color: #fff; border-color: #00754A; padding: 0 18px; }
+#authDialog button.primary:hover { background: #006A43; border-color: #006A43; }
+#authDialog button.primary:active { background: #005A39; border-color: #005A39; }
+#authDialog button:disabled, #authDialog button.primary:disabled, #authDialog input:disabled {
+  background: #F6F5F1;
+  border-color: #E8E5DE;
+  color: #8A8780;
+  cursor: default;
+}
+#authDialog .auth-actions { gap: 8px; justify-content: flex-end; }
+#authDialog .auth-actions button, #authDialog #authViewOnly { min-height: 44px; font-size: 16px; }
+#authDialog #authViewOnly { display: flex; width: auto; margin-left: auto; }
+
+#authDialog button::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: var(--icon, url("../icons/green/check.svg")) center/contain no-repeat;
+}
+#authClose::before { --icon: url("../icons/green/x.svg"); }
+#authViewOnly::before { --icon: url("../icons/green/play.svg"); }
+#authDevicesButton::before { --icon: url("../icons/green/list-bullets.svg"); }
+#authRefresh::before, #authChangeLogin::before { --icon: url("../icons/green/arrow-clockwise.svg"); }
+#authSend::before, #authEduSend::before, #authVerify::before, #authRegister::before { --icon: url("../icons/green/shield-check.svg"); }
+#authLogout::before, #authDialog button[data-reg]::before { --icon: url("../icons/green/x.svg"); }
+
+#authDialog::-webkit-scrollbar { width: 10px; }
+#authDialog::-webkit-scrollbar-thumb {
+  background: #CFCAC0;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+#authDialog::-webkit-scrollbar-thumb:hover { background-color: #B5B0A6; }
+@media (max-width: 600px) {
+  #authDialog { padding: 16px; }
+  #authDialog button { font-size: 14px; padding: 0 9px; }
+}

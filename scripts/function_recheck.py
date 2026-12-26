@@ -6,15 +6,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0,str(ROOT))
 from PySide6.QtCore import Qt, QSettings, QPoint, QPointF, QTimer, QEvent, QSize
-from PySide6.QtGui import QFontDatabase, QMouseEvent
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QDialog, QWidget
 from PySide6.QtTest import QTest
 from PySide6.QtMultimedia import QMediaPlayer, QAudioBufferOutput
 from scripts.qa_auth import test_player as Player
 from app.style import STYLE
+from app.theme import load_fonts
 
 app=QApplication([])
-QFontDatabase.addApplicationFont(str(ROOT/'assets/Ghanachocolate.ttf'))
+load_fonts()
 app.setStyle('Fusion')
 app.setStyleSheet(STYLE)
 out=ROOT/'artifacts/qa/recheck'

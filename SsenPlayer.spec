@@ -22,8 +22,6 @@ a = Analysis(['main.py'], pathex=[str(root)], binaries=ffmpeg,
 codec_names = {Path(source).name for source, _ in ffmpeg}
 a.binaries = [(dest, str(codec_dir/Path(dest).name) if Path(dest).name in codec_names else source, kind)
               for dest, source, kind in a.binaries]
-# The display wordmark is outlined SVG; do not ship its source font.
-a.datas = [(dest, source, kind) for dest, source, kind in a.datas if not dest.endswith('Ghanachocolate.ttf')]
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='SsenPlayer', debug=False,
     bootloader_ignore_signals=False, strip=False, upx=False, console=False, icon='assets/icon.ico', version='build/version-info.txt')

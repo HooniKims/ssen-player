@@ -1,10 +1,10 @@
-from .controls import ActionButton
+from .controls import ActionButton, dialog_actions
 import tempfile
 import threading
 from datetime import datetime
 from pathlib import Path
 from PySide6.QtCore import QObject, QRunnable, Signal, QThreadPool, Qt
-from PySide6.QtWidgets import QDialog, QVBoxLayout, QLabel, QPushButton
+from PySide6.QtWidgets import QDialog, QVBoxLayout, QLabel, QProgressBar
 from .media_tools import ffmpeg, resource, run_ffmpeg
 
 
@@ -89,7 +89,11 @@ class ClipDialog(QDialog):
         layout.addWidget(self.label)
         self.close_button = ActionButton('취소')
         self.close_button.clicked.connect(self.reject)
-        layout.addWidget(self.close_button)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.setFixedHeight(8)
+        layout.addWidget(self.progress)
+        layout.addLayout(dialog_actions(self.close_button))
         self.job = ClipJob(source, start, end, folder, youtube, permit)
         self.busy = True
         self.job.events.progress.connect(self.label.setText)
@@ -98,6 +102,7 @@ class ClipDialog(QDialog):
 
     def done_job(self, path, error):
         self.busy = False
+        self.progress.hide()
         self.label.setText('저장 완료\n'+path if path else '저장하지 못했습니다.\n'+error)
         self.close_button.setText('닫기')
         self.close_button.setEnabled(True)
